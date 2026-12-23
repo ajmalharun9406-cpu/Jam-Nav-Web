@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src https://valhalla1.openstreetmap.de https://nominatim.openstreetmap.org; form-action 'none'; base-uri 'none'">
+<meta name="theme-color" content="#101312">
 <title>Jam Nav</title>
 <style>
 :root{color-scheme:dark}
@@ -22,6 +23,8 @@ label{display:block;color:#a9b3ad;font-size:15px}
 #mod{display:inline-block;padding:4px 12px;border-radius:99px;font-weight:600;background:#c8f169;color:#141a08}
 #mod[hidden]{display:none}
 #mod.sim{background:#ff7a5c}
+#gelap{position:fixed;inset:0;z-index:9;background:#000;color:#5b5b5b;display:grid;place-items:center;text-align:center;padding:24px;touch-action:none;user-select:none;-webkit-user-select:none}
+#gelap[hidden]{display:none}
 #besar{font-size:54px;font-weight:700;line-height:1.1;margin:0;color:#c8f169;font-variant-numeric:tabular-nums}
 #ayat{font-size:20px;color:#eef2ef;margin:4px 0 6px}
 summary{font-weight:600;min-height:44px;display:flex;align-items:center}
@@ -57,6 +60,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.5 ui-monospace,monos
 <button class="utama" id="mula" disabled>Mula ikut GPS</button>
 <button id="simulasi" disabled>Simulasi di meja</button>
 <label style="margin-top:10px">Laju simulasi<select id="laju"><option value="1">Biasa, 50 km/j</option><option value="3" selected>3 kali</option><option value="8">8 kali</option></select></label>
+<button id="gelapkan" disabled>Gelapkan skrin</button>
 <button id="berhenti" disabled>Berhenti</button>
 <p style="margin-top:12px">Versi ujian, tiada data trafik. Tetapkan semuanya sebelum bergerak, dan ikut papan tanda jalan.</p>
 </section>
@@ -72,6 +76,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.5 ui-monospace,monos
 <button id="salin">Salin log</button>
 <pre id="log"></pre>
 </section>
+<div id="gelap" role="button" aria-label="Skrin gelap. Tekan dua kali untuk keluar" hidden></div>
 <script>
 "use strict";
 const J=s=>`0000${s}-0000-3512-2118-0009af100700`;
@@ -259,9 +264,13 @@ async function cari(){
   finally{$("carikan").disabled=false;}
 }
 // ---------- Ikut laluan ----------
-function kunciUI(b){for(const i of["mula","simulasi"])$(i).disabled=b||!laluan;for(const i of["carikan","contoh","jenis"])$(i).disabled=b;$("berhenti").disabled=!b;}
+function kunciUI(b){for(const i of["mula","simulasi"])$(i).disabled=b||!laluan;for(const i of["carikan","contoh","jenis"])$(i).disabled=b;$("berhenti").disabled=$("gelapkan").disabled=!b;}
 async function jagaSkrin(){
-  try{kunciSkrin=await navigator.wakeLock.request("screen");}
+  try{
+    const k=await navigator.wakeLock.request("screen");
+    if(!nav){k.release().catch(()=>{});return;}
+    kunciSkrin=k;catat("Skrin dikekalkan hidup");
+  }
   catch{catat("Skrin tak boleh dikekalkan hidup. Tetapkan Auto-Lock kepada Never");}
 }
 function mulaNav(sim){
@@ -313,11 +322,26 @@ async function kiraSemula(n,p,hala){
 }
 function tamatNav(sampai){
   const n=nav;if(!n)return;
-  clearInterval(n.jam);if(n.id!=null)navigator.geolocation.clearWatch(n.id);
+  gelap(false);clearInterval(n.jam);if(n.id!=null)navigator.geolocation.clearWatch(n.id);
   if(sampai){tunjuk(17,0,"Dah sampai");$("besar").textContent="";}else tunjuk(20,0,"Dihentikan");
   nav=null;$("mod").hidden=true;kunciUI(false);if(kunciSkrin){kunciSkrin.release().catch(()=>{});kunciSkrin=null;}
   catat(sampai?"Sampai":"Dihentikan");
 }
+// Skrin gelap: hitam penuh, tulisan malap hanya untuk panduan awal atau bila ada masalah
+let gelapJam=null,gelapMula=0,ketuk=0;
+function gelap(b){
+  clearInterval(gelapJam);gelapJam=null;ketuk=0;
+  $("gelap").hidden=!b;document.body.style.overflow=b?"hidden":"";
+  document.querySelector("meta[name=theme-color]").content=b?"#000000":"#101312";
+  if(!b)return;
+  gelapMula=Date.now();gelapTeks();gelapJam=setInterval(gelapTeks,500);
+}
+function gelapTeks(){
+  const t=!ciri[PECAH]?"Jam terputus":sasaran&&sasaran.n===18?$("ayat").textContent:Date.now()-gelapMula<4000?"Navigasi terus jalan. Tekan dua kali untuk keluar.":"";
+  if($("gelap").textContent!==t)$("gelap").textContent=t;
+}
+$("gelap").addEventListener("pointerup",()=>{const t=Date.now();if(t-ketuk<450)setTimeout(()=>gelap(false),350);ketuk=t;}); // lengah supaya ketukan tak jatuh pada butang di bawah
+$("gelapkan").onclick=()=>gelap(true);
 let sorokMasa=0;
 document.addEventListener("visibilitychange",()=>{
   if(!nav)return;
@@ -332,7 +356,7 @@ $("sambung").onclick=()=>sambung(false);$("semua").onclick=()=>sambung(true);$("
 $("salin").onclick=async()=>{try{await navigator.clipboard.writeText($("log").textContent);catat("Log disalin");}catch{catat("Tak boleh salin, guna screenshot");}};
 addEventListener("securitypolicyviolation",e=>catat("Sekatan laman: "+e.effectiveDirective+" "+e.blockedURI));
 if(navigator.bluetooth&&navigator.bluetooth.getAvailability)navigator.bluetooth.getAvailability().then(b=>catat("Bluetooth iPhone: "+(b?"hidup":"MATI atau tak dibenarkan")),e=>catat("Semak Bluetooth: "+sebab(e)));
-catat("Versi 0.5");
+catat("Versi 0.6");
 catat(navigator.bluetooth?"Bluetooth tersedia":"Bluetooth tiada. Buka dalam app Bluefy");
 </script>
 </body>
