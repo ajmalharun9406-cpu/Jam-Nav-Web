@@ -48,6 +48,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.5 ui-monospace,monos
 <label style="margin-top:10px">Kenderaan<select id="jenis"><option value="auto">Kereta</option><option value="motorcycle">Motosikal</option></select></label>
 <button id="carikan">Cari</button>
 <button id="contoh">Guna contoh: KLCC ke Pavilion</button>
+<button id="petaContoh">Contoh muka jam peta (perlu muka jam peta)</button>
 <div id="hasil"></div>
 <p style="margin-top:12px;font-size:14px">Nama tempat dihantar ke Nominatim, dan titik mula serta destinasi dihantar ke Valhalla (FOSSGIS). Data peta: <a href="https://www.openstreetmap.org/copyright">© penyumbang OpenStreetMap</a>.</p>
 </section>
@@ -166,7 +167,7 @@ async function pam(){
   try{
     const d=binaCuaca(KOD[s.n],s.j,"JAMNAV",Math.floor(kini/1000),-new Date().getTimezoneOffset()/60);
     for(const x of pecah(1,d))await hadMasa(tulis(PECAH,x),5000);
-    if(asal===ciri){akhir=s;akhirMasa=kini;if(!sama)catat(`Jam: ${ARAH[s.n]}, ${s.j*10} m`);}
+    if(asal===ciri){akhir=s;akhirMasa=kini;if(!sama)catat(`Jam: ${nav&&nav.L.peta&&s.n<17?"peta "+(s.n+1):ARAH[s.n]}, ${s.j*10} m`);}
   }catch(e){akhirMasa=kini;catat("Gagal hantar: "+sebab(e));}
   finally{if(asal===ciri)sibuk=false;}
 }
@@ -246,6 +247,14 @@ async function sediaLaluan(dari,ke){
     $("mula").disabled=$("simulasi").disabled=false;catat("Laluan siap");
   }catch(e){$("ringkas").textContent="Laluan gagal: "+sebab(e);catat("Laluan gagal: "+sebab(e));}
 }
+// Laluan tetap yang sama dengan jamnav_peta_contoh.bin: gambar ke-n pada jam = arahan ke-n
+const PETA_CONTOH={"trip":{"summary":{"time":421.662},"legs":[{"shape":"y~w_Eu~__aEkG[Q{Y^iMlBwHeCZsDzAPrC_ClLyDzQ_D~OyGr]wEhJs@nHmArM`AtPVjBZxBf@tBp@hBhA~AzArArB|@hDZlDXbR_@|MoA~B[fGm@dF]fk@mDjFDzEd@hI`DxNhNfSbTtCzCfAjAfAhA|FgEbGkE~@m@|@q@tJ}Gr@g@xGwEtNmLhBiAzEeDlGaE~IeFhC_BdAs@tCmBLIp`@kWvDmBv@e@tE{BrBy@hT}HfCiAlGqC~BqCb@w@jAaCtAyD`BmEh@yAxAaFzAwEf@uAlAsQXcEr@yW`@cBb@y@`AaAp@[nA@vARbLzBpH~CtGrC|JtDnEhBpEjBpB|@jBp@n\\nLpIzCtJpDfJtBlAIdC_@~Ak@fBiAnO}LxBoKhAmEnAkDbAgCbAkChG_P`BmDd@cAvBiDzBmCbCuCvAcB`J_Pd[xQuW`e@","maneuvers":[{"type":1,"begin_shape_index":0,"end_shape_index":1},{"type":10,"begin_shape_index":1,"end_shape_index":4,"street_names":["Persiaran Petronas"]},{"type":15,"begin_shape_index":4,"end_shape_index":6,"street_names":["Persiaran Petronas"]},{"type":15,"begin_shape_index":6,"end_shape_index":12},{"type":16,"begin_shape_index":12,"end_shape_index":14,"street_names":["Jalan Ampang"]},{"type":15,"begin_shape_index":14,"end_shape_index":38,"street_names":["Jalan P. Ramlee"]},{"type":15,"begin_shape_index":38,"end_shape_index":74,"street_names":["Jalan Pinang"]},{"type":10,"begin_shape_index":74,"end_shape_index":97,"street_names":["Jalan Kia Peng"]},{"type":16,"begin_shape_index":97,"end_shape_index":106,"street_names":["Jalan Raja Chulan"]},{"type":20,"begin_shape_index":106,"end_shape_index":110},{"type":10,"begin_shape_index":110,"end_shape_index":112},{"type":6,"begin_shape_index":112,"end_shape_index":112}]}]}};
+function petaContoh(){
+  if(nav)return;
+  $("hasil").textContent="";$("cari").value="";tujuan=null;laluan=binaLaluan(PETA_CONTOH);laluan.peta=true;
+  $("ringkas").textContent="Contoh peta: "+teksJarak(laluan.jumlah)+", "+laluan.arahan.length+" simpang. Simulasi sahaja.";
+  kunciUI(false);
+}
 let akhirCari=0;
 async function cari(){
   const q=$("cari").value.trim(),h=$("hasil");if(!q||nav)return;
@@ -264,7 +273,7 @@ async function cari(){
   finally{$("carikan").disabled=false;}
 }
 // ---------- Ikut laluan ----------
-function kunciUI(b){for(const i of["mula","simulasi"])$(i).disabled=b||!laluan;for(const i of["carikan","contoh","jenis"])$(i).disabled=b;$("berhenti").disabled=$("gelapkan").disabled=!b;}
+function kunciUI(b){$("mula").disabled=b||!laluan||!!laluan.peta;$("simulasi").disabled=b||!laluan;for(const i of["carikan","contoh","jenis","petaContoh"])$(i).disabled=b;$("berhenti").disabled=$("gelapkan").disabled=!b;}
 async function jagaSkrin(){
   try{
     const k=await navigator.wakeLock.request("screen");
@@ -274,7 +283,7 @@ async function jagaSkrin(){
   catch{catat("Skrin tak boleh dikekalkan hidup. Tetapkan Auto-Lock kepada Never");}
 }
 function mulaNav(sim){
-  if(nav||!laluan)return;henti();
+  if(nav||!laluan||(laluan.peta&&!sim))return;henti();
   $("mod").textContent=sim?"Simulasi, bukan lokasi sebenar":"Ikut GPS, berubah bila you bergerak";$("mod").className=sim?"sim":"";$("mod").hidden=false;
   const n=nav={L:laluan,di:0,ke:0,sim,luar:0,kira:false,kiraMasa:0,akhirGps:Date.now(),id:null,jam:null};
   kunciUI(true);jagaSkrin();catat(sim?"Simulasi mula":"Navigasi mula");
@@ -289,9 +298,9 @@ function mulaNav(sim){
     n.jam=setInterval(()=>{if(Date.now()-n.akhirGps>8000)tunjuk(18,0,"Isyarat GPS hilang");},1000);
   }
 }
-function tunjuk(ikon,m,ayat){ // jam hanya muat 990 m; lebih jauh = terus
+function tunjuk(ikon,m,ayat,gambar){ // jam hanya muat 990 m; lebih jauh = terus
   $("besar").textContent=ikon===18||ikon===20?"":teksJarak(m);$("ayat").textContent=ayat;
-  papar(m>990?0:ikon,Math.min(990,bundar(m)));
+  papar(gambar!=null?gambar:m>990?0:ikon,Math.min(990,bundar(m)));
 }
 function kedudukan(p,tepat,hala=null){
   const n=nav;if(!n)return;
@@ -310,7 +319,7 @@ function kedudukan(p,tepat,hala=null){
   while(n.ke<A.length-1&&A[n.ke].hingga<=n.di+3)n.ke++;
   while(n.ke>0&&A[n.ke-1].hingga>n.di+40)n.ke--; // undur hanya jika jelas, bukan sebab GPS bergoyang
   const a=A[n.ke];
-  tunjuk(a.ikon,Math.max(0,a.di-n.di),a.ayat);
+  tunjuk(a.ikon,Math.max(0,a.di-n.di),a.ayat,n.L.peta?n.ke:null);
   $("ringkas").textContent="Baki "+teksJarak(n.L.jumlah-n.di);
 }
 async function kiraSemula(n,p,hala){
@@ -349,14 +358,15 @@ document.addEventListener("visibilitychange",()=>{
   else{catat(`Kembali selepas ${Math.round((Date.now()-sorokMasa)/1000)} saat`);jagaSkrin();}
 });
 $("carikan").onclick=cari;$("cari").onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();$("cari").blur();cari();}};
+$("petaContoh").onclick=petaContoh;
 $("contoh").onclick=()=>{$("hasil").textContent="";$("cari").value="Contoh: Pavilion";sediaLaluan([3.1579,101.7123],[3.1490,101.7133]);};
-$("jenis").onchange=()=>{if(tujuan&&!nav){laluan=null;$("mula").disabled=$("simulasi").disabled=true;$("ringkas").textContent="Kenderaan ditukar. Cari destinasi semula.";}};
+$("jenis").onchange=()=>{if(laluan&&!nav){laluan=null;$("mula").disabled=$("simulasi").disabled=true;$("ringkas").textContent="Kenderaan ditukar. Cari destinasi semula.";}};
 $("mula").onclick=()=>mulaNav(false);$("simulasi").onclick=()=>mulaNav(true);$("berhenti").onclick=()=>tamatNav(false);
 $("sambung").onclick=()=>sambung(false);$("semua").onclick=()=>sambung(true);$("auto").onclick=auto;
 $("salin").onclick=async()=>{try{await navigator.clipboard.writeText($("log").textContent);catat("Log disalin");}catch{catat("Tak boleh salin, guna screenshot");}};
 addEventListener("securitypolicyviolation",e=>catat("Sekatan laman: "+e.effectiveDirective+" "+e.blockedURI));
 if(navigator.bluetooth&&navigator.bluetooth.getAvailability)navigator.bluetooth.getAvailability().then(b=>catat("Bluetooth iPhone: "+(b?"hidup":"MATI atau tak dibenarkan")),e=>catat("Semak Bluetooth: "+sebab(e)));
-catat("Versi 0.6");
+catat("Versi 0.7");
 catat(navigator.bluetooth?"Bluetooth tersedia":"Bluetooth tiada. Buka dalam app Bluefy");
 </script>
 </body>
