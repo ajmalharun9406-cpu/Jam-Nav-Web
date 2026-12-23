@@ -9,15 +9,19 @@
 <style>
 :root{color-scheme:dark}
 *{box-sizing:border-box}
-body{margin:0;padding:20px 16px 40px;max-width:520px;margin-inline:auto;background:#101312;color:#eef2ef;font:17px/1.45 -apple-system,system-ui,sans-serif}
+html,body{overflow-x:clip}
+body{overflow-wrap:anywhere;margin:0;padding:20px 16px 40px;max-width:520px;margin-inline:auto;background:#101312;color:#eef2ef;font:17px/1.45 -apple-system,system-ui,sans-serif}
 h1{font-size:26px;margin:0 0 2px}h2{font-size:17px;margin:0 0 10px}
 p{margin:0 0 12px;color:#a9b3ad}
 section{border-top:1px solid #2b322e;padding:18px 0}
-button,input,select{font:inherit;width:100%;min-height:50px;border-radius:12px;border:1px solid #3a433e;background:#1b201e;color:inherit;padding:10px 14px}
+button,input,select{font:inherit;width:100%;min-width:0;max-width:100%;min-height:50px;border-radius:12px;border:1px solid #3a433e;background:#1b201e;color:inherit;padding:10px 14px}
 button{font-weight:600;margin-top:10px}button.utama{background:#c8f169;border-color:#c8f169;color:#141a08}
 button:disabled{opacity:.4}
-.dua{margin-top:4px;display:grid;grid-template-columns:1fr 1fr;column-gap:10px}
+.dua{margin-top:4px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:10px}
 label{display:block;color:#a9b3ad;font-size:15px}
+#mod{display:inline-block;padding:4px 12px;border-radius:99px;font-weight:600;background:#c8f169;color:#141a08}
+#mod[hidden]{display:none}
+#mod.sim{background:#ff7a5c}
 #besar{font-size:54px;font-weight:700;line-height:1.1;margin:0;color:#c8f169;font-variant-numeric:tabular-nums}
 #ayat{font-size:20px;color:#eef2ef;margin:4px 0 6px}
 summary{font-weight:600;min-height:44px;display:flex;align-items:center}
@@ -46,6 +50,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.5 ui-monospace,monos
 </section>
 <section>
 <h2>3. Jalan</h2>
+<p id="mod" hidden></p>
 <p id="ringkas">Pilih destinasi dulu.</p>
 <p id="besar"></p>
 <p id="ayat"></p>
@@ -261,6 +266,7 @@ async function jagaSkrin(){
 }
 function mulaNav(sim){
   if(nav||!laluan)return;henti();
+  $("mod").textContent=sim?"Simulasi, bukan lokasi sebenar":"Ikut GPS, berubah bila you bergerak";$("mod").className=sim?"sim":"";$("mod").hidden=false;
   const n=nav={L:laluan,di:0,ke:0,sim,luar:0,kira:false,kiraMasa:0,akhirGps:Date.now(),id:null,jam:null};
   kunciUI(true);jagaSkrin();catat(sim?"Simulasi mula":"Navigasi mula");
   if(sim){
@@ -309,7 +315,7 @@ function tamatNav(sampai){
   const n=nav;if(!n)return;
   clearInterval(n.jam);if(n.id!=null)navigator.geolocation.clearWatch(n.id);
   if(sampai){tunjuk(17,0,"Dah sampai");$("besar").textContent="";}else tunjuk(20,0,"Dihentikan");
-  nav=null;kunciUI(false);if(kunciSkrin){kunciSkrin.release().catch(()=>{});kunciSkrin=null;}
+  nav=null;$("mod").hidden=true;kunciUI(false);if(kunciSkrin){kunciSkrin.release().catch(()=>{});kunciSkrin=null;}
   catat(sampai?"Sampai":"Dihentikan");
 }
 let sorokMasa=0;
@@ -326,7 +332,7 @@ $("sambung").onclick=()=>sambung(false);$("semua").onclick=()=>sambung(true);$("
 $("salin").onclick=async()=>{try{await navigator.clipboard.writeText($("log").textContent);catat("Log disalin");}catch{catat("Tak boleh salin, guna screenshot");}};
 addEventListener("securitypolicyviolation",e=>catat("Sekatan laman: "+e.effectiveDirective+" "+e.blockedURI));
 if(navigator.bluetooth&&navigator.bluetooth.getAvailability)navigator.bluetooth.getAvailability().then(b=>catat("Bluetooth iPhone: "+(b?"hidup":"MATI atau tak dibenarkan")),e=>catat("Semak Bluetooth: "+sebab(e)));
-catat("Versi 0.4");
+catat("Versi 0.5");
 catat(navigator.bluetooth?"Bluetooth tersedia":"Bluetooth tiada. Buka dalam app Bluefy");
 </script>
 </body>
