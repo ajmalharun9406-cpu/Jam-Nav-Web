@@ -28,6 +28,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.5 ui-monospace,monos
 <section>
 <h2>1. Sambung</h2>
 <button class="utama" id="sambung">Cari jam</button>
+<button id="semua">Tunjuk semua peranti</button>
 </section>
 <section>
 <h2>2. Tukar ikon dan nombor</h2>
@@ -54,7 +55,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.5 ui-monospace,monos
 "use strict";
 const J=s=>`0000${s}-0000-3512-2118-0009af100700`;
 const AUTH=J("0009"),PECAH=J("0020"),FW="00002a28-0000-1000-8000-00805f9b34fb";
-const PERKHIDMATAN=[0xfee0,0xfee1,0x180a];
+const PERKHIDMATAN=["fee0","fee1","180a"].map(x=>`0000${x}-0000-1000-8000-00805f9b34fb`);
 const $=id=>document.getElementById(id);
 
 // Logik protokol (rujukan: Gadgetbridge)
@@ -79,37 +80,44 @@ async function aesBlok(kunci,blok){ // satu blok CBC dengan IV sifar = ECB
   return new Uint8Array(await crypto.subtle.encrypt({name:"AES-CBC",iv:new Uint8Array(16)},k,blok)).slice(0,16);
 }
 
+function sebab(e){ // Bluefy boleh pulangkan teks atau objek, bukan Error
+  if(e===undefined||e===null)return "tiada sebab diberi";
+  if(typeof e!=="object")return String(e);
+  const t=[e.name,e.code,e.message].filter(x=>x!==undefined&&x!=="").join(" ");
+  if(t)return t;
+  try{return JSON.stringify(e);}catch{return String(e);}
+}
 let peranti=null,ciri={},kunci=null,pemasa=null,sibuk=false;
 function catat(s){$("log").textContent=new Date().toLocaleTimeString("ms-MY",{hour12:false})+"  "+s+"\n"+$("log").textContent;}
 function status(s){$("status").textContent=s;}
 function sedia(b){for(const i of["hantar","auto","masuk"])$(i).disabled=!b;}
 function henti(){clearInterval(pemasa);pemasa=null;$("auto").textContent="Tukar sendiri setiap 3 saat";}
-function terputus(){henti();sedia(false);ciri={};kunci=null;status("Terputus");catat("Jam terputus");$("sambung").disabled=false;}
+function terputus(){henti();sedia(false);ciri={};kunci=null;status("Terputus");catat("Jam terputus");$("sambung").disabled=$("semua").disabled=false;}
 async function tulis(u,d){
   const c=ciri[u];if(!c)throw new Error("Saluran "+u.slice(4,8)+" tiada");
   if(c.properties.write)await(c.writeValueWithResponse?c.writeValueWithResponse(d):c.writeValue(d));
   else await(c.writeValueWithoutResponse?c.writeValueWithoutResponse(d):c.writeValue(d));
 }
 
-async function sambung(){
+async function sambung(semua){
   if(!navigator.bluetooth){status("Pelayar ini tiada Bluetooth");catat("Buka laman ini dalam app Bluefy, bukan Safari");return;}
-  $("sambung").disabled=true;
+  $("sambung").disabled=$("semua").disabled=true;
   try{
     status("Pilih jam dalam senarai");
-    peranti=await navigator.bluetooth.requestDevice({filters:[{namePrefix:"Amazfit"},{namePrefix:"T-Rex"}],optionalServices:PERKHIDMATAN});
+    peranti=await navigator.bluetooth.requestDevice(semua?{acceptAllDevices:true,optionalServices:PERKHIDMATAN}:{filters:[{namePrefix:"Amazfit"}],optionalServices:PERKHIDMATAN});
     status("Menyambung");catat("Dipilih: "+(peranti.name||"tanpa nama"));
     peranti.removeEventListener("gattserverdisconnected",terputus);
     peranti.addEventListener("gattserverdisconnected",terputus);
     const g=await peranti.gatt.connect();ciri={};
     for(const p of PERKHIDMATAN){
       try{const s=await g.getPrimaryService(p);for(const c of await s.getCharacteristics())ciri[c.uuid.toLowerCase()]=c;}
-      catch(e){catat("Perkhidmatan "+p.toString(16)+": "+e.message);}
+      catch(e){catat("Perkhidmatan "+p.slice(4,8)+": "+sebab(e));}
     }
     catat("Saluran data: "+(ciri[PECAH]?"ada":"TIADA")+", log masuk: "+(ciri[AUTH]?"ada":"TIADA"));
-    if(ciri[FW])try{catat("Firmware jam: "+new TextDecoder().decode(await ciri[FW].readValue()));}catch(e){catat("Firmware tak dapat dibaca: "+e.message);}
+    if(ciri[FW])try{catat("Firmware jam: "+new TextDecoder().decode(await ciri[FW].readValue()));}catch(e){catat("Firmware tak dapat dibaca: "+sebab(e));}
     if(!peranti.gatt.connected)return;
     status("Bersambung");sedia(true);
-  }catch(e){status("Tak bersambung");catat("Gagal sambung: "+e.message);$("sambung").disabled=false;}
+  }catch(e){status("Tak bersambung");catat("Gagal sambung: "+sebab(e));$("sambung").disabled=$("semua").disabled=false;}
 }
 function had(id,min,maks){const n=Math.round(Number($(id).value)||0);return $(id).value=Math.min(maks,Math.max(min,n));}
 async function hantar(){
@@ -119,7 +127,7 @@ async function hantar(){
     const d=binaCuaca(ikon,nombor,"JAMNAV",Math.floor(Date.now()/1000),-new Date().getTimezoneOffset()/60);
     for(const x of pecah(1,d))await tulis(PECAH,x);
     catat(`Hantar ikon ${ikon}, nombor ${nombor} (${Math.round(performance.now()-t)} ms)`);
-  }catch(e){catat("Gagal hantar: "+e.message);henti();}
+  }catch(e){catat("Gagal hantar: "+sebab(e));henti();}
   finally{sibuk=false;}
 }
 function auto(){
@@ -136,7 +144,7 @@ async function masuk(){
     const c=ciri[AUTH];if(!c)throw new Error("Saluran log masuk tiada");
     c.removeEventListener("characteristicvaluechanged",jawapan);c.addEventListener("characteristicvaluechanged",jawapan);
     await c.startNotifications();await tulis(AUTH,Uint8Array.from([0x82,0,2,1,0]));catat("Minta log masuk");
-  }catch(e){catat("Gagal log masuk: "+e.message);}
+  }catch(e){catat("Gagal log masuk: "+sebab(e));}
 }
 async function jawapan(e){
   const v=new Uint8Array(e.target.value.buffer,e.target.value.byteOffset,e.target.value.byteLength).slice();
@@ -146,10 +154,13 @@ async function jawapan(e){
     if(langkah===2&&v[2]===1&&v.length>=19&&kunci)await tulis(AUTH,Uint8Array.from([0x83,0,...await aesBlok(kunci,v.slice(3,19))]));
     else if(langkah===3&&v[2]===1){kunci=null;status("Log masuk berjaya");catat("Log masuk berjaya");}
     else{kunci=null;catat(`Log masuk ditolak (langkah ${langkah}, kod ${v[2]})`);}
-  }catch(x){catat("Gagal log masuk: "+x.message);}
+  }catch(x){catat("Gagal log masuk: "+sebab(x));}
 }
-$("sambung").onclick=sambung;$("hantar").onclick=hantar;$("auto").onclick=auto;$("masuk").onclick=masuk;
+$("sambung").onclick=()=>sambung(false);$("semua").onclick=()=>sambung(true);$("hantar").onclick=hantar;$("auto").onclick=auto;$("masuk").onclick=masuk;
 $("salin").onclick=async()=>{try{await navigator.clipboard.writeText($("log").textContent);catat("Log disalin");}catch{catat("Tak boleh salin, guna screenshot");}};
+addEventListener("securitypolicyviolation",e=>catat("Sekatan laman: "+e.effectiveDirective+" "+e.blockedURI));
+if(navigator.bluetooth&&navigator.bluetooth.getAvailability)navigator.bluetooth.getAvailability().then(b=>catat("Bluetooth iPhone: "+(b?"hidup":"MATI atau tak dibenarkan")),e=>catat("Semak Bluetooth: "+sebab(e)));
+catat("Versi 0.2");
 catat(navigator.bluetooth?"Bluetooth tersedia":"Bluetooth tiada. Buka dalam app Bluefy");
 </script>
 </body>
