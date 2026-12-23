@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="ms">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta name="theme-color" content="#101312">
+<title>Jam Cermin</title>
+<style>
+:root{color-scheme:dark}*{box-sizing:border-box}
+body{overflow-wrap:anywhere;margin:0 auto;padding:20px 16px 40px;max-width:520px;background:#101312;color:#eef2ef;font:17px/1.45 -apple-system,system-ui,sans-serif}
+h1{font-size:26px;margin:0 0 2px}h2{font-size:17px;margin:0 0 10px}p{margin:0 0 12px;color:#a9b3ad}
+section{border-top:1px solid #2b322e;padding:18px 0}
+button,select,input{font:inherit;width:100%;min-width:0;min-height:50px;border-radius:12px;border:1px solid #3a433e;background:#1b201e;color:inherit;padding:10px 14px;margin-top:10px}
+button{font-weight:600}button.utama{background:#c8f169;border-color:#c8f169;color:#141a08}button:disabled{opacity:.4}
+input[type=range]{padding:0}label{display:block;color:#a9b3ad;font-size:15px;margin-top:10px}
+canvas{display:block;width:220px;height:220px;border-radius:50%;margin:14px auto;background:#000;outline:3px solid #3a433e}
+#masa{font-size:40px;font-weight:700;color:#c8f169;line-height:1.1;margin:12px 0 4px;font-variant-numeric:tabular-nums}
+pre{white-space:pre-wrap;font:13px/1.5 ui-monospace,Menlo,monospace;color:#a9b3ad}
+</style>
+</head>
+<body>
+<h1>Jam Cermin</h1>
+<p id="status" role="status">Belum sambung</p>
+<section><h2>1. Sambung</h2><button class="utama" id="sambung">Cari jam</button></section>
+<section>
+<h2>2. Gambar</h2>
+<label>Screenshot Google Maps atau Waze, boleh pilih beberapa<input id="fail" type="file" accept="image/*" multiple></label>
+<button id="contoh">Guna gambar contoh</button>
+<canvas id="lihat" width="360" height="360"></canvas>
+<label>Zum<input id="zum" type="range" min="100" max="300" value="100"></label>
+<label>Naik atau turun<input id="tegak" type="range" min="0" max="100" value="45"></label>
+<p id="info" style="margin-top:10px">Gambar kekal dalam iPhone dan jam. Tiada yang dihantar ke internet.</p>
+</section>
+<section>
+<h2>3. Hantar ke jam</h2>
+<p>Ini menggantikan muka jam Jam Nav di jam. Pastikan bateri jam lebih 30%.</p>
+<button class="utama" id="satu" disabled>Hantar 1 gambar</button>
+<button id="siri" disabled>Hantar 10 gambar berturut-turut</button>
+<button id="henti" disabled>Berhenti selepas gambar ini</button>
+<p id="masa"></p><p id="kemajuan"></p>
+<label>Mampatan<select id="mampat"><option value="33">Biasa, macam muka jam yang dah berjaya</option><option value="258">Kecil, lebih laju, belum diuji di jam</option></select></label>
+<label>Saiz paket<select id="paket"><option value="180">180, laju</option><option value="20">20, perlahan tapi selamat</option></select></label>
+</section>
+<section><h2>Log</h2><button id="salin">Salin log</button><pre id="log"></pre></section>
+<script>
+"use strict";
+const $=i=>document.getElementById(i),J=s=>`0000${s}-0000-3512-2118-0009af100700`;
+const TETAPAN=J("0003"),KAWAL=J("1531"),DATA=J("1532"),SERVIS=["0000fee0-0000-1000-8000-00805f9b34fb","0000fee1-0000-1000-8000-00805f9b34fb",J("1530")];
+const AWAL=Uint8Array.from(atob("VUlISAIA//////8B6tcAAFMA/AoAAIYqHAD///////9vTQsA////////////////////////////////////////////////////AUYAAAAZAAAAMAAAAAoFCJYBEA0aBAgAEAwiBAgMEERSBAhQEEYKCAgCEgQIDBABEAEKQgofCAAQARoZCg8IggEQCCIICAISBAgCEAoYACAAKAEwAAofCAEQARoZCg8IugEQCCIICAISBAgCEAoYACAAKAEwAApECkIKHwgAEAEaGQoPCIIBEAgiCAgCEgQIAhAKGAAgACgBMAAKHwgBEAEaGQoPCLoBEAgiCAgCEgQIAhAKGAAgACgBMAAAAAAAGOkHADD0BwBI/wcAYAoIAHgVCACQIAgAqCsIAMA2CADYQQgA8EwIAAhYCAA="),c=>c.charCodeAt(0)),PANJANG=740759;
+const tidur=ms=>new Promise(r=>setTimeout(r,ms));
+const hadMasa=(j,ms,s)=>{let t;return Promise.race([j,new Promise((_,x)=>{t=setTimeout(()=>x(new Error("Masa tamat: "+s)),ms);})]).finally(()=>clearTimeout(t));};
+function catat(s){$("log").textContent=new Date().toLocaleTimeString("ms-MY",{hour12:false})+"  "+s+"\n"+$("log").textContent;}
+function sebab(e){if(e==null)return "tiada sebab diberi";if(typeof e!=="object")return String(e);const t=[e.name,e.message].filter(Boolean).join(" ");return t||JSON.stringify(e);}
+const heks=a=>[...a].map(x=>x.toString(16).padStart(2,"0")).join(" ");
+
+// ---------- Fail muka jam (format: watchface-js, GPL-3.0) ----------
+function kepalaGambar(l,t){const b=new Uint8Array(24),v=new DataView(b.buffer);b[0]=66;b[1]=77;v.setUint16(2,0xffff,true);v.setUint32(4,l,true);v.setUint32(8,t,true);v.setUint32(12,32,true);v.setUint32(16,24,true);v.setUint16(20,1,true);return b;}
+function mampatBlok(b,maks){ // QuickLZ tahap 3, satu blok 4096 bait
+  const n=b.length,out=new Uint8Array(n*2+64),kepala=new Int32Array(4096).fill(-1),lepas=new Int32Array(n);
+  let o=0,p=0,bit=31,di=0,d=0;
+  const daftar=k=>{const h=((b[k]<<16|b[k+1]<<8|b[k+2])*0x9E3779B1>>>20);lepas[k]=kepala[h];kepala[h]=k;return lepas[k];};
+  const tutup=()=>{out[di]=d&255;out[di+1]=d>>>8&255;out[di+2]=d>>>16&255;out[di+3]=d>>>24;};
+  const slot=m=>{if(bit===31){if(o)tutup();di=o;o+=4;d=0x80000000;bit=0;}if(m)d|=1<<bit;bit++;};
+  const had=n-4;
+  while(p<n){
+    let L=0,D=0;
+    if(p<n-10){
+      const c=Math.min(maks,had-p);let q=daftar(p);
+      for(let k=0;q>=0&&k<24;k++,q=lepas[q]){
+        if(p-q<3)continue;
+        let l=0;while(l<c&&b[q+l]===b[p+l])l++;
+        if(l>=3&&l>L){L=l;D=p-q;if(l===c)break;}
+      }
+    }
+    if(!L){slot(0);out[o++]=b[p++];continue;}
+    slot(1);
+    if(L===3&&D<64)out[o++]=D<<2;
+    else if(L===3){const v=D<<2|1;out[o++]=v&255;out[o++]=v>>8;}
+    else if(L<=18&&D<1024){const v=D<<6|(L-3)<<2|2;out[o++]=v&255;out[o++]=v>>8;}
+    else if(L<=33){const v=D<<7|(L-2)<<2|3;out[o++]=v&255;out[o++]=v>>8&255;out[o++]=v>>16&255;}
+    else{const v=(D<<15|(L-3)<<7|3)>>>0;out[o++]=v&255;out[o++]=v>>>8&255;out[o++]=v>>>16&255;out[o++]=v>>>24;}
+    for(let k=p+1;k<p+L&&k<n-2;k++)daftar(k);
+    p+=L;
+  }
+  tutup();return out.subarray(0,o);
+}
+let digit=null;
+function bahagianTetap(){ // digit masa 0-9 dan pratonton hitam
+  if(digit)return digit;
+  const c=document.createElement("canvas");c.width=22;c.height=32;const x=c.getContext("2d",{willReadFrequently:true}),b=[];
+  x.font="600 30px -apple-system,sans-serif";x.textAlign="center";x.textBaseline="middle";
+  for(let i=0;i<10;i++){x.fillStyle="#000";x.fillRect(0,0,22,32);x.fillStyle="#eef2ef";x.fillText(i,11,17);b.push(kepalaGambar(22,32),bgra(x.getImageData(0,0,22,32).data));}
+  const h=new Uint8Array(220*220*4);for(let i=3;i<h.length;i+=4)h[i]=255;b.push(kepalaGambar(220,220),h);
+  return digit=b;
+}
+function bgra(s){const d=new Uint8Array(s.length);for(let i=0;i<s.length;i+=4){d[i]=s[i+2];d[i+1]=s[i+1];d[i+2]=s[i];d[i+3]=255;}return d;}
+function binaFail(px,maks){
+  const isi=new Uint8Array(PANJANG);let o=0;
+  for(const b of[AWAL,kepalaGambar(360,360),px,...bahagianTetap()]){isi.set(b,o);o+=b.length;}
+  if(o!==PANJANG)throw new Error("Saiz muka jam tak sepadan");
+  const h=[isi.subarray(0,40)],badan=isi.subarray(40);let p=0;
+  for(;p+4096<=badan.length;p+=4096){
+    const m=badan.subarray(p,p+4096),k=mampatBlok(m,maks),ok=k.length<4096,q=ok?k:m,t=new Uint8Array(9+q.length),v=new DataView(t.buffer);
+    t[0]=ok?0x4f:0x4e;v.setUint32(1,9+q.length,true);v.setUint32(5,4096,true);t.set(q,9);h.push(t);
+  }
+  h.push(badan.subarray(p));
+  const f=new Uint8Array(h.reduce((a,b)=>a+b.length,0));o=0;for(const b of h){f.set(b,o);o+=b.length;}
+  return f;
+}
+const CRC=new Uint32Array(256).map((_,n)=>{for(let k=0;k<8;k++)n=n&1?0xedb88320^n>>>1:n>>>1;return n;});
+function crc32(b){let c=-1;for(const x of b)c=CRC[(c^x)&255]^c>>>8;return(c^-1)>>>0;}
+
+// ---------- Gambar ----------
+const lihat=$("lihat").getContext("2d",{willReadFrequently:true});let gambar=[],ke=0;
+function lukis(g){
+  const c=lihat;c.fillStyle="#000";c.fillRect(0,0,360,360);
+  if(typeof g==="number"){ // contoh: peta mudah yang bergerak, ada nombor gambar
+    c.save();c.translate(180,215);c.rotate(-g*.12);c.strokeStyle="#5c6560";c.lineWidth=12;
+    for(let i=-6;i<7;i++){const y=i*80+g*26%80;c.beginPath();c.moveTo(-400,y);c.lineTo(400,y);c.moveTo(i*80,-400);c.lineTo(i*80,400);c.stroke();}
+    c.restore();c.strokeStyle="#c8f169";c.lineWidth=16;c.beginPath();c.moveTo(180,215);c.lineTo(180,120);c.lineTo(180+(g%2?120:-120),90);c.stroke();
+    c.fillStyle="#3c8cff";c.beginPath();c.arc(180,215,15,0,7);c.fill();
+    c.fillStyle="#000";c.fillRect(100,268,160,64);c.fillStyle="#fff";c.font="700 56px sans-serif";c.textAlign="center";c.textBaseline="middle";c.fillText(g+1,180,300);
+  }else if(g){
+    const s=Math.min(g.width,g.height)*100/$("zum").value;
+    c.drawImage(g,(g.width-s)/2,(g.height-s)*$("tegak").value/100,s,s,0,0,360,360);
+  }
+  // kurangkan warna dan hitamkan luar bulatan supaya fail kecil
+  const d=c.getImageData(0,0,360,360),p=d.data;
+  for(let y=0,i=0;y<360;y++)for(let x=0;x<360;x++,i+=4){
+    if((x-179.5)**2+(y-179.5)**2>32400)p[i]=p[i+1]=p[i+2]=0;
+    else for(let k=0;k<3;k++)p[i+k]=Math.min(255,Math.round(p[i+k]/36)*36);
+    p[i+3]=255;
+  }
+  c.putImageData(d,0,0);return bgra(p);
+}
+function pilih(g){gambar=g;ke=0;lukis(g[0]);$("info").textContent=g.length+" gambar sedia.";kemas();}
+$("fail").onchange=async e=>{
+  const h=[];for(const f of e.target.files)try{h.push(await createImageBitmap(f));}catch(x){catat("Gambar tak boleh dibaca: "+sebab(x));}
+  if(h.length)pilih(h);
+};
+$("contoh").onclick=()=>pilih([...Array(10).keys()]);
+$("zum").oninput=$("tegak").oninput=()=>{if(gambar.length&&!sibuk)lukis(gambar[ke%gambar.length]);};
+
+// ---------- Jam. Hanya muka jam (jenis 8) dari binaFail boleh dihantar ----------
+let peranti=null,ciri={},sibuk=false,berhenti=false,tunggu=null;
+function kemas(){$("satu").disabled=$("siri").disabled=sibuk||!gambar.length||!ciri[KAWAL];$("henti").disabled=!sibuk;$("sambung").disabled=sibuk||!!ciri[KAWAL];$("fail").disabled=$("contoh").disabled=sibuk;}
+function terputus(){ciri={};catat("Jam terputus");$("status").textContent="Terputus";if(tunggu)tunggu.x(new Error("Jam terputus"));kemas();}
+$("sambung").onclick=async()=>{
+  if(!navigator.bluetooth){catat("Buka laman ini dalam app Bluefy, bukan Safari");return;}
+  try{
+    peranti=await navigator.bluetooth.requestDevice({filters:[{namePrefix:"Amazfit T-Rex Pro"}],optionalServices:SERVIS});
+    $("status").textContent="Menyambung";
+    peranti.removeEventListener("gattserverdisconnected",terputus);peranti.addEventListener("gattserverdisconnected",terputus);
+    const g=await hadMasa(peranti.gatt.connect(),20000,"sambung"),baru={};
+    for(const s of SERVIS)try{for(const c of await(await g.getPrimaryService(s)).getCharacteristics())baru[c.uuid.toLowerCase()]=c;}catch(e){catat("Perkhidmatan "+s.slice(4,8)+": "+sebab(e));}
+    if(!baru[KAWAL]||!baru[DATA])throw new Error("Saluran muka jam tiada pada jam ini");
+    await baru[KAWAL].startNotifications();
+    baru[KAWAL].addEventListener("characteristicvaluechanged",e=>{const v=e.target.value;jawab(new Uint8Array(v.buffer,v.byteOffset,v.byteLength).slice());});
+    ciri=baru;$("status").textContent="Bersambung";catat("Jam bersambung, saluran muka jam ada");
+  }catch(e){$("status").textContent="Tak bersambung";catat("Gagal sambung: "+sebab(e));}
+  kemas();
+};
+function jawab(v){if(tunggu)tunggu.y(v);else catat("Jam: "+heks(v));}
+function nanti(arah,ms){let h;const j=new Promise((y,x)=>{h={y:v=>{if(v[0]===16&&(v[1]===arah||arah===0xd3&&v[1]===0xd4||arah===0xd4&&v[1]===0xd5))y(v);else catat("Jam: "+heks(v));},x};tunggu=h;});return hadMasa(j,ms,"jawapan "+arah.toString(16)).finally(()=>{if(tunggu===h)tunggu=null;});}
+async function tulis(u,d,tanpa){
+  const c=ciri[u];if(!c)throw new Error("Saluran "+u.slice(4,8)+" tiada");const p=c.properties;
+  if((tanpa||!p.write)&&c.writeValueWithoutResponse)await c.writeValueWithoutResponse(d);
+  else if(c.writeValueWithResponse)await c.writeValueWithResponse(d);else await c.writeValue(d);
+}
+async function minta(d,arah=d[0],ms=15000){
+  const j=nanti(arah,ms);j.catch(()=>{});await tulis(KAWAL,Uint8Array.from(d));const v=await j;
+  if(v[1]===0xd4&&v.length>=6||v[2]===1)return v;
+  const s=v[2]===0x47?"ruang jam penuh":v[2]===0x22?"bateri jam rendah":"kod "+heks(v);
+  throw new Error("Jam menolak langkah "+d[0].toString(16)+": "+s);
+}
+const u32=n=>[n&255,n>>>8&255,n>>>16&255,n>>>24];
+async function hantarFail(f,paket){
+  if(String.fromCharCode(...f.subarray(0,4))!=="UIHH"||f[4]!==2||f[16]!==83||f[17]!==0)throw new Error("Bukan muka jam T-Rex Pro");
+  const v=await minta([0xd0]),blok=v[4]|v[5]<<8,z=u32(f.length);
+  if(!blok)throw new Error("Saiz blok tak sah: "+heks(v));
+  try{await tulis(TETAPAN,Uint8Array.from([0x39,0,...z,...f.subarray(18,22)]));}catch(e){catat("Tetapan muka jam: "+sebab(e));}
+  await minta([0xd2,8,...z,...u32(crc32(f)),blok&255,blok>>8,0,0,1,...z]);
+  await minta([0xd3,1]);
+  for(let o=0;o<f.length;){
+    const h=Math.min(f.length,o+blok),j=nanti(0xd4,paket>20?6000:30000);j.catch(()=>{});
+    for(let p=o;p<h;p+=paket)await tulis(DATA,f.slice(p,Math.min(h,p+paket)),true);
+    let r;try{r=await j;}catch(e){e.paket=o===0;throw e;}
+    if(r.length<6)throw new Error("Jawapan data tak dijangka: "+heks(r));
+    const baru=(r[2]|r[3]<<8|r[4]<<16|r[5]<<24)>>>0;
+    if(baru<=o||baru>f.length){const e=new Error("Jam terima "+baru+" daripada "+h);e.paket=true;throw e;}
+    o=baru;$("kemajuan").textContent=Math.round(o/f.length*100)+"%";
+  }
+  await minta([0xd5]);await minta([0xd6],0xd6,30000);
+  return blok;
+}
+async function hantar(bil){
+  if(sibuk)return;sibuk=true;berhenti=false;kemas();let kunci=null;const masa=[];
+  try{kunci=await navigator.wakeLock.request("screen");}catch{}
+  try{
+    for(let i=0;i<bil&&!berhenti;i++){
+      const px=lukis(gambar[ke%gambar.length]),t0=performance.now(),f=binaFail(px,Number($("mampat").value)),t1=performance.now();
+      await tidur(0);let blok;
+      try{blok=await hantarFail(f,Number($("paket").value));}
+      catch(e){
+        if(!e.paket||$("paket").value==="20"||!ciri[KAWAL])throw e;
+        catat("Paket besar tak diterima ("+sebab(e)+"). Cuba paket 20");$("paket").value="20";await tidur(1500);
+        blok=await hantarFail(f,20);
+      }
+      const s=(performance.now()-t0)/1000;masa.push(s);ke++;
+      $("masa").textContent=s.toFixed(1)+" saat";
+      catat(`Gambar ${i+1}: ${Math.round(f.length/1024)} KB, ${s.toFixed(1)} saat (bina ${Math.round(t1-t0)} ms, blok ${blok}, paket ${$("paket").value}, mampatan ${$("mampat").value})`);
+    }
+    catat("Siap. Purata "+(masa.reduce((a,b)=>a+b,0)/Math.max(1,masa.length)).toFixed(1)+" saat setiap gambar");
+  }catch(e){catat("Berhenti: "+sebab(e));$("kemajuan").textContent="Gagal. Salin log dan hantar.";}
+  finally{sibuk=false;if(kunci)kunci.release().catch(()=>{});kemas();}
+}
+$("satu").onclick=()=>hantar(1);$("siri").onclick=()=>hantar(10);$("henti").onclick=()=>{berhenti=true;catat("Akan berhenti selepas gambar ini");};
+$("salin").onclick=async()=>{try{await navigator.clipboard.writeText($("log").textContent);catat("Log disalin");}catch{catat("Tak boleh salin, guna screenshot");}};
+catat("Jam Cermin 0.1");catat(navigator.bluetooth?"Bluetooth tersedia":"Bluetooth tiada. Buka dalam app Bluefy");kemas();
+</script>
+</body>
+</html>
