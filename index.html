@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src https://valhalla1.openstreetmap.de https://nominatim.openstreetmap.org; form-action 'none'; base-uri 'none'">
 <title>Jam Nav</title>
 <style>
 :root{color-scheme:dark}
@@ -13,35 +13,54 @@ body{margin:0;padding:20px 16px 40px;max-width:520px;margin-inline:auto;backgrou
 h1{font-size:26px;margin:0 0 2px}h2{font-size:17px;margin:0 0 10px}
 p{margin:0 0 12px;color:#a9b3ad}
 section{border-top:1px solid #2b322e;padding:18px 0}
-button,input{font:inherit;width:100%;min-height:50px;border-radius:12px;border:1px solid #3a433e;background:#1b201e;color:inherit;padding:10px 14px}
+button,input,select{font:inherit;width:100%;min-height:50px;border-radius:12px;border:1px solid #3a433e;background:#1b201e;color:inherit;padding:10px 14px}
 button{font-weight:600;margin-top:10px}button.utama{background:#c8f169;border-color:#c8f169;color:#141a08}
 button:disabled{opacity:.4}
 .dua{margin-top:4px;display:grid;grid-template-columns:1fr 1fr;column-gap:10px}
 label{display:block;color:#a9b3ad;font-size:15px}
+#besar{font-size:54px;font-weight:700;line-height:1.1;margin:0;color:#c8f169;font-variant-numeric:tabular-nums}
+#ayat{font-size:20px;color:#eef2ef;margin:4px 0 6px}
+summary{font-weight:600;min-height:44px;display:flex;align-items:center}
+a{color:#c8f169}
+#hasil button{text-align:left;font-weight:400}
 #status{font-weight:600;color:#eef2ef}
 pre{white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.5 ui-monospace,monospace;color:#a9b3ad;margin:12px 0 0}
 </style>
 </head>
 <body>
 <h1>Jam Nav</h1>
-<p>Ujian tukar paparan. <span id="status" role="status">Belum sambung</span></p>
+<p><span id="status" role="status">Belum sambung</span></p>
 <section>
 <h2>1. Sambung</h2>
 <button class="utama" id="sambung">Cari jam</button>
 <button id="semua">Tunjuk semua peranti</button>
 </section>
 <section>
-<h2>2. Hantar arah</h2>
-<p>Perlu muka jam Jam Nav versi 2. Tekan satu arah, dan jam patut tunjuk arah yang sama.</p>
+<h2>2. Destinasi</h2>
+<label>Nama tempat atau koordinat<input id="cari" type="search" autocomplete="off" enterkeyhint="search" placeholder="Contoh: Stesen LRT Gombak"></label>
+<label style="margin-top:10px">Kenderaan<select id="jenis"><option value="auto">Kereta</option><option value="motorcycle">Motosikal</option></select></label>
+<button id="carikan">Cari</button>
+<button id="contoh">Guna contoh: KLCC ke Pavilion</button>
+<div id="hasil"></div>
+<p style="margin-top:12px;font-size:14px">Nama tempat dihantar ke Nominatim, dan titik mula serta destinasi dihantar ke Valhalla (FOSSGIS). Data peta: <a href="https://www.openstreetmap.org/copyright">© penyumbang OpenStreetMap</a>.</p>
+</section>
+<section>
+<h2>3. Jalan</h2>
+<p id="ringkas">Pilih destinasi dulu.</p>
+<p id="besar"></p>
+<p id="ayat"></p>
+<button class="utama" id="mula" disabled>Mula ikut GPS</button>
+<button id="simulasi" disabled>Simulasi di meja</button>
+<label style="margin-top:10px">Laju simulasi<select id="laju"><option value="1">Biasa, 50 km/j</option><option value="3" selected>3 kali</option><option value="8">8 kali</option></select></label>
+<button id="berhenti" disabled>Berhenti</button>
+<p style="margin-top:12px">Versi ujian, tiada data trafik. Tetapkan semuanya sebelum bergerak, dan ikut papan tanda jalan.</p>
+</section>
+<section>
+<details><summary>Uji setiap arah</summary>
 <label>Jarak dalam meter (0 hingga 990)<input id="jarak" type="number" inputmode="numeric" min="0" max="990" step="10" value="300"></label>
 <div class="dua" id="arah"></div>
 <button id="auto" disabled>Uji semua arah, 3 saat setiap satu</button>
-</section>
-<section>
-<h2>3. Kunci jam, hanya jika langkah 2 tak jalan</h2>
-<label>32 aksara<input id="kunci" type="password" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
-<p style="margin-top:8px">Kunci tak disimpan. Laman ini disekat daripada menghantar data ke internet.</p>
-<button id="masuk" disabled>Log masuk ke jam</button>
+</details>
 </section>
 <section>
 <h2>Log</h2>
@@ -51,7 +70,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.5 ui-monospace,monos
 <script>
 "use strict";
 const J=s=>`0000${s}-0000-3512-2118-0009af100700`;
-const AUTH=J("0009"),PECAH=J("0020"),FW="00002a28-0000-1000-8000-00805f9b34fb";
+const PECAH=J("0020"),FW="00002a28-0000-1000-8000-00805f9b34fb";
 const PERKHIDMATAN=["fee0","fee1","180a"].map(x=>`0000${x}-0000-1000-8000-00805f9b34fb`);
 const $=id=>document.getElementById(id);
 
@@ -68,15 +87,6 @@ function pecah(jenis,data,maks=17){
   }
   return keluar;
 }
-function bacaKunci(s){
-  s=s.trim().replace(/^0x/i,"");
-  return /^[0-9a-f]{32}$/i.test(s)?Uint8Array.from(s.match(/../g),x=>parseInt(x,16)):null;
-}
-async function aesBlok(kunci,blok){ // satu blok CBC dengan IV sifar = ECB
-  const k=await crypto.subtle.importKey("raw",kunci,"AES-CBC",false,["encrypt"]);
-  return new Uint8Array(await crypto.subtle.encrypt({name:"AES-CBC",iv:new Uint8Array(16)},k,blok)).slice(0,16);
-}
-
 function sebab(e){ // Bluefy boleh pulangkan teks atau objek, bukan Error
   if(e===undefined||e===null)return "tiada sebab diberi";
   if(typeof e!=="object")return String(e);
@@ -86,12 +96,28 @@ function sebab(e){ // Bluefy boleh pulangkan teks atau objek, bukan Error
 }
 const ARAH=["Terus","Sikit kiri","Kiri","Tajam kiri","Pusing balik","Sikit kanan","Kanan","Tajam kanan","Bulatan 1","Bulatan 2","Bulatan 3","Bulatan 4","Bulatan 5","Kekal kiri","Kekal kanan","Susur kiri","Susur kanan","Sampai","Cari GPS","Sedia","Tamat"];
 const KOD=[2,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,0,1,3]; // mesti sama dengan bina.py
-let peranti=null,ciri={},kunci=null,pemasa=null,sibuk=false;
+let peranti=null,ciri={},pemasa=null,sibuk=false,sasaran=null,akhir=null,akhirMasa=0,menyambung=false;
 function catat(s){$("log").textContent=new Date().toLocaleTimeString("ms-MY",{hour12:false})+"  "+s+"\n"+$("log").textContent;}
 function status(s){$("status").textContent=s;}
-function sedia(b){for(const i of["auto","masuk"])$(i).disabled=!b;for(const b2 of $("arah").children)b2.disabled=!b;}
+function sedia(b){$("auto").disabled=!b;for(const x of $("arah").children)x.disabled=!b;}
 function henti(){clearInterval(pemasa);pemasa=null;$("auto").textContent="Uji semua arah, 3 saat setiap satu";}
-function terputus(){henti();sedia(false);ciri={};kunci=null;status("Terputus");catat("Jam terputus");$("sambung").disabled=$("semua").disabled=false;}
+function terputus(){
+  henti();sedia(false);ciri={};sibuk=false;akhir=null;catat("Jam terputus");
+  if(nav)sambungSemula();else{status("Terputus");$("sambung").disabled=$("semua").disabled=false;}
+}
+async function sambungSemula(){
+  if(menyambung)return;menyambung=true;
+  for(let i=0;nav&&peranti&&!ciri[PECAH];i++){
+    status("Jam terputus, menyambung semula");
+    await tidur(Math.min(15000,1000*2**i));
+    if(!nav)break;
+    try{await hadMasa(bukaGatt(),15000);}catch(e){catat("Belum bersambung: "+sebab(e));}
+  }
+  menyambung=false;
+  if(!ciri[PECAH]){status("Terputus");$("sambung").disabled=$("semua").disabled=false;}
+}
+const tidur=ms=>new Promise(r=>setTimeout(r,ms));
+const hadMasa=(j,ms)=>{let t;return Promise.race([j,new Promise((_,x)=>{t=setTimeout(()=>x(new Error("Masa tamat")),ms);})]).finally(()=>clearTimeout(t));};
 async function tulis(u,d){
   const c=ciri[u];if(!c)throw new Error("Saluran "+u.slice(4,8)+" tiada");
   if(c.properties.write)await(c.writeValueWithResponse?c.writeValueWithResponse(d):c.writeValue(d));
@@ -107,27 +133,35 @@ async function sambung(semua){
     status("Menyambung");catat("Dipilih: "+(peranti.name||"tanpa nama"));
     peranti.removeEventListener("gattserverdisconnected",terputus);
     peranti.addEventListener("gattserverdisconnected",terputus);
-    const g=await peranti.gatt.connect();ciri={};
-    for(const p of PERKHIDMATAN){
-      try{const s=await g.getPrimaryService(p);for(const c of await s.getCharacteristics())ciri[c.uuid.toLowerCase()]=c;}
-      catch(e){catat("Perkhidmatan "+p.slice(4,8)+": "+sebab(e));}
-    }
-    catat("Saluran data: "+(ciri[PECAH]?"ada":"TIADA")+", log masuk: "+(ciri[AUTH]?"ada":"TIADA"));
-    if(ciri[FW])try{catat("Firmware jam: "+new TextDecoder().decode(await ciri[FW].readValue()));}catch(e){catat("Firmware tak dapat dibaca: "+sebab(e));}
-    if(!peranti.gatt.connected)return;
-    status("Bersambung");sedia(true);
+    await bukaGatt();
   }catch(e){status("Tak bersambung");catat("Gagal sambung: "+sebab(e));$("sambung").disabled=$("semua").disabled=false;}
 }
-async function hantar(n){
-  if(sibuk)return;sibuk=true;
-  const j=Math.min(99,Math.max(0,Math.round((Number($("jarak").value)||0)/10))),t=performance.now();$("jarak").value=j*10;
-  try{
-    const d=binaCuaca(KOD[n],j,"JAMNAV",Math.floor(Date.now()/1000),-new Date().getTimezoneOffset()/60);
-    for(const x of pecah(1,d))await tulis(PECAH,x);
-    status("Jam patut tunjuk: "+ARAH[n]+", "+j*10+" m");catat(`${ARAH[n]}, ${j*10} m (kod ${KOD[n]}, ${Math.round(performance.now()-t)} ms)`);
-  }catch(e){catat("Gagal hantar: "+sebab(e));henti();}
-  finally{sibuk=false;}
+async function bukaGatt(){
+  const g=await peranti.gatt.connect(),baru={};
+  for(const p of PERKHIDMATAN){
+    try{const s=await g.getPrimaryService(p);for(const c of await s.getCharacteristics())baru[c.uuid.toLowerCase()]=c;}
+    catch(e){catat("Perkhidmatan "+p.slice(4,8)+": "+sebab(e));}
+  }
+  if(!baru[PECAH])throw new Error("Saluran data jam tiada");
+  if(!peranti.gatt.connected)throw new Error("Jam terputus semasa menyambung");
+  ciri=baru;akhir=null;status("Bersambung");catat("Jam bersambung");sedia(true);pam();
 }
+// Paparan: simpan sasaran terkini sahaja, pam() hantar bila perlu
+function papar(n,meter){sasaran={n,j:Math.min(99,Math.max(0,Math.round(meter/10)))};pam();}
+async function pam(){
+  if(!sasaran||sibuk||!ciri[PECAH])return;
+  const s=sasaran,kini=Date.now(),sama=akhir&&akhir.n===s.n&&akhir.j===s.j;
+  if(sama?!nav||kini-akhirMasa<20000:kini-akhirMasa<600)return;
+  sibuk=true;const asal=ciri;
+  try{
+    const d=binaCuaca(KOD[s.n],s.j,"JAMNAV",Math.floor(kini/1000),-new Date().getTimezoneOffset()/60);
+    for(const x of pecah(1,d))await hadMasa(tulis(PECAH,x),5000);
+    if(asal===ciri){akhir=s;akhirMasa=kini;if(!sama)catat(`Jam: ${ARAH[s.n]}, ${s.j*10} m`);}
+  }catch(e){akhirMasa=kini;catat("Gagal hantar: "+sebab(e));}
+  finally{if(asal===ciri)sibuk=false;}
+}
+setInterval(pam,500);
+function hantar(n){akhir=null;papar(n,Number($("jarak").value)||0);status("Jam patut tunjuk: "+ARAH[n]+", "+sasaran.j*10+" m");}
 function auto(){
   if(pemasa){henti();return;}
   let n=0;$("auto").textContent="Berhenti";
@@ -135,31 +169,164 @@ function auto(){
   pemasa=setInterval(seterusnya,3000);seterusnya();
 }
 ARAH.forEach((a,n)=>{const b=document.createElement("button");b.textContent=a;b.disabled=true;b.onclick=()=>{henti();hantar(n);};$("arah").append(b);});
-async function masuk(){
-  kunci=bacaKunci($("kunci").value);
-  if(!kunci){catat("Kunci mesti 32 aksara, 0-9 dan a-f sahaja");return;}
-  $("kunci").value="";
-  try{
-    const c=ciri[AUTH];if(!c)throw new Error("Saluran log masuk tiada");
-    c.removeEventListener("characteristicvaluechanged",jawapan);c.addEventListener("characteristicvaluechanged",jawapan);
-    await c.startNotifications();await tulis(AUTH,Uint8Array.from([0x82,0,2,1,0]));catat("Minta log masuk");
-  }catch(e){catat("Gagal log masuk: "+sebab(e));}
+// ---------- Laluan ----------
+const R=Math.PI/180,VAL="https://valhalla1.openstreetmap.de/route",NOM="https://nominatim.openstreetmap.org/search";
+// Jenis arahan Valhalla -> ikon. Yang tiada di sini (terus, bercantum) tak perlu tindakan.
+const IKON={4:17,5:17,6:17,9:5,10:6,11:7,12:4,13:4,14:3,15:2,16:1,18:16,19:15,20:16,21:15,23:14,24:13};
+let laluan=null,tujuan=null,nav=null,kunciSkrin=null;
+function jarakM(a,b){const x=(b[1]-a[1])*R*Math.cos((a[0]+b[0])/2*R),y=(b[0]-a[0])*R;return Math.hypot(x,y)*6371008.8;}
+function nyahkod(s){
+  const o=[];let i=0,a=0,b=0;
+  const n=()=>{let h=0,k=0,c;do{c=s.charCodeAt(i++)-63;h|=(c&31)<<k;k+=5;}while(c>=32);return h&1?~(h>>1):h>>1;};
+  while(i<s.length){a+=n();b+=n();o.push([a/1e6,b/1e6]);}
+  return o;
 }
-async function jawapan(e){
-  const v=new Uint8Array(e.target.value.buffer,e.target.value.byteOffset,e.target.value.byteLength).slice();
-  if(v.length<3||v[0]!==0x10)return;
-  const langkah=v[1]&15;
-  try{
-    if(langkah===2&&v[2]===1&&v.length>=19&&kunci)await tulis(AUTH,Uint8Array.from([0x83,0,...await aesBlok(kunci,v.slice(3,19))]));
-    else if(langkah===3&&v[2]===1){kunci=null;status("Log masuk berjaya");catat("Log masuk berjaya");}
-    else{kunci=null;catat(`Log masuk ditolak (langkah ${langkah}, kod ${v[2]})`);}
-  }catch(x){catat("Gagal log masuk: "+sebab(x));}
+function binaLaluan(j){
+  const kaki=j.trip.legs[0],titik=nyahkod(kaki.shape),kum=[0];
+  for(let i=1;i<titik.length;i++)kum.push(kum[i-1]+jarakM(titik[i-1],titik[i]));
+  const m=kaki.maneuvers,arahan=[];
+  m.forEach((x,i)=>{
+    const jalan=(x.street_names||[])[0]||"",di=kum[x.begin_shape_index];
+    if(x.type===26){ // bulatan: kekal pada jam sampai keluar
+      const k=x.roundabout_exit_count,keluar=m[i+1]&&m[i+1].type===27?m[i+1]:null;
+      arahan.push({ikon:k>=1&&k<=5?7+k:19,di,hingga:kum[keluar?keluar.begin_shape_index:x.end_shape_index],
+        ayat:(k?"Bulatan, susur keluar "+k:"Bulatan")+(keluar&&(keluar.street_names||[])[0]?", "+keluar.street_names[0]:"")});
+    }else if(x.type in IKON)arahan.push({ikon:IKON[x.type],di,hingga:di,ayat:ARAH[IKON[x.type]]+(jalan?", "+jalan:"")});
+  });
+  const jumlah=kum.at(-1);
+  if(!arahan.length||arahan.at(-1).ikon!==17)arahan.push({ikon:17,di:jumlah,hingga:jumlah,ayat:"Sampai"});
+  return{titik,kum,arahan,jumlah,masa:j.trip.summary.time};
 }
-$("sambung").onclick=()=>sambung(false);$("semua").onclick=()=>sambung(true);$("auto").onclick=auto;$("masuk").onclick=masuk;
+function unjur(L,p,dari,ke,kini=0){ // titik terdekat pada laluan; berundur atau melompat dikenakan penalti
+  let baik={jauh:Infinity,di:0},skor=Infinity;const cx=Math.cos(p[0]*R)*R*6371008.8,cy=R*6371008.8;
+  for(let i=1;i<L.titik.length;i++){
+    if(L.kum[i]<dari||L.kum[i-1]>ke)continue;
+    const a=L.titik[i-1],b=L.titik[i],ax=(a[1]-p[1])*cx,ay=(a[0]-p[0])*cy,dx=(b[1]-a[1])*cx,dy=(b[0]-a[0])*cy,q=dx*dx+dy*dy;
+    const t=q?Math.max(0,Math.min(1,-(ax*dx+ay*dy)/q)):0,jauh=Math.hypot(ax+t*dx,ay+t*dy);
+    const di=L.kum[i-1]+t*(L.kum[i]-L.kum[i-1]),k=jauh+.5*Math.max(0,kini-di)+(kini?.2*Math.max(0,di-kini-50):0);
+    if(k<skor){skor=k;baik={jauh,di};}
+  }
+  return baik;
+}
+function titikDi(L,d){
+  let i=1;while(i<L.kum.length-1&&L.kum[i]<d)i++;
+  const p=L.kum[i]-L.kum[i-1],t=p?Math.min(1,(d-L.kum[i-1])/p):0,a=L.titik[i-1],b=L.titik[i];
+  return[a[0]+t*(b[0]-a[0]),a[1]+t*(b[1]-a[1])];
+}
+const bundar=m=>m>=200?Math.round(m/50)*50:Math.round(m/10)*10;
+const teksJarak=m=>m>=1000?(m/1000).toFixed(1)+" km":bundar(m)+" m";
+async function mintaLaluan(dari,ke,hala){
+  const mula={lat:dari[0],lon:dari[1]};
+  if(hala!=null){mula.heading=Math.round(hala)%360;mula.heading_tolerance=60;}
+  const r=await fetch(VAL,{method:"POST",headers:{"Content-Type":"application/json"},signal:AbortSignal.timeout?AbortSignal.timeout(15000):undefined,
+    body:JSON.stringify({locations:[mula,{lat:ke[0],lon:ke[1]}],costing:$("jenis").value,units:"kilometers"})});
+  const j=await r.json().catch(()=>({}));
+  if(!r.ok||!j.trip)throw new Error(j.error||"Servis laluan jawab "+r.status);
+  return binaLaluan(j);
+}
+function gps(){return new Promise((y,x)=>{
+  if(!navigator.geolocation)return x(new Error("GPS tiada dalam pelayar ini"));
+  navigator.geolocation.getCurrentPosition(p=>y([p.coords.latitude,p.coords.longitude]),e=>x(new Error(sebabGps(e))),{enableHighAccuracy:true,timeout:20000,maximumAge:5000});});}
+const sebabGps=e=>e.code===1?"Lokasi tak dibenarkan. Benarkan Bluefy dalam Settings iPhone":e.code===3?"GPS lambat, cuba di kawasan terbuka":"GPS tak dapat dibaca";
+async function sediaLaluan(dari,ke){
+  tujuan=ke;laluan=null;$("mula").disabled=$("simulasi").disabled=true;$("ringkas").textContent="Mengira laluan";
+  try{
+    laluan=await mintaLaluan(dari||await gps(),ke);
+    $("ringkas").textContent=`${teksJarak(laluan.jumlah)}, kira-kira ${Math.max(1,Math.round(laluan.masa/60))} minit tanpa trafik, ${laluan.arahan.length} arahan`;
+    $("mula").disabled=$("simulasi").disabled=false;catat("Laluan siap");
+  }catch(e){$("ringkas").textContent="Laluan gagal: "+sebab(e);catat("Laluan gagal: "+sebab(e));}
+}
+let akhirCari=0;
+async function cari(){
+  const q=$("cari").value.trim(),h=$("hasil");if(!q||nav)return;
+  h.textContent="";
+  const k=q.match(/^(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)$/);
+  if(k&&Math.abs(k[1])<=90&&Math.abs(k[2])<=180)return sediaLaluan(null,[+k[1],+k[2]]);
+  $("carikan").disabled=true;$("ringkas").textContent="Mencari";
+  try{
+    await tidur(Math.max(0,1100-(Date.now()-akhirCari)));akhirCari=Date.now(); // had Nominatim: 1 sesaat
+    const r=await fetch(NOM+"?"+new URLSearchParams({q,format:"jsonv2",limit:"5",countrycodes:"my"}));
+    if(!r.ok)throw new Error("Servis carian jawab "+r.status);
+    const d=await r.json();
+    $("ringkas").textContent=d.length?"Pilih satu tempat.":"Tak jumpa. Cuba nama lain atau tampal koordinat.";
+    for(const t of d){const b=document.createElement("button");b.textContent=t.display_name;b.onclick=()=>{h.textContent="";$("cari").value=t.name||q;sediaLaluan(null,[+t.lat,+t.lon]);};h.append(b);}
+  }catch(e){$("ringkas").textContent="Carian gagal: "+sebab(e);}
+  finally{$("carikan").disabled=false;}
+}
+// ---------- Ikut laluan ----------
+function kunciUI(b){for(const i of["mula","simulasi"])$(i).disabled=b||!laluan;for(const i of["carikan","contoh","jenis"])$(i).disabled=b;$("berhenti").disabled=!b;}
+async function jagaSkrin(){
+  try{kunciSkrin=await navigator.wakeLock.request("screen");}
+  catch{catat("Skrin tak boleh dikekalkan hidup. Tetapkan Auto-Lock kepada Never");}
+}
+function mulaNav(sim){
+  if(nav||!laluan)return;henti();
+  const n=nav={L:laluan,di:0,ke:0,sim,luar:0,kira:false,kiraMasa:0,akhirGps:Date.now(),id:null,jam:null};
+  kunciUI(true);jagaSkrin();catat(sim?"Simulasi mula":"Navigasi mula");
+  if(sim){
+    let d=0;const v=50/3.6*Number($("laju").value);
+    kedudukan(titikDi(n.L,0),5);
+    n.jam=setInterval(()=>{d=Math.min(n.L.jumlah,d+v);kedudukan(titikDi(n.L,d),5);},1000);
+  }else{
+    tunjuk(18,0,"Mencari GPS");
+    n.id=navigator.geolocation.watchPosition(p=>{const c=p.coords;kedudukan([c.latitude,c.longitude],c.accuracy,c.speed>2&&c.heading>=0?c.heading:null);},
+      e=>{if(e.code===1){tamatNav();$("ringkas").textContent=sebabGps(e);}else catat(sebabGps(e));},{enableHighAccuracy:true,maximumAge:0,timeout:20000});
+    n.jam=setInterval(()=>{if(Date.now()-n.akhirGps>8000)tunjuk(18,0,"Isyarat GPS hilang");},1000);
+  }
+}
+function tunjuk(ikon,m,ayat){ // jam hanya muat 990 m; lebih jauh = terus
+  $("besar").textContent=ikon===18||ikon===20?"":teksJarak(m);$("ayat").textContent=ayat;
+  papar(m>990?0:ikon,Math.min(990,bundar(m)));
+}
+function kedudukan(p,tepat,hala=null){
+  const n=nav;if(!n)return;
+  if(tepat>60)return; // biar pemantau GPS tunjuk isyarat hilang
+  n.akhirGps=Date.now();
+  const had=Math.max(35,tepat);
+  let u=unjur(n.L,p,n.di-60,n.di+400,n.di);
+  if(u.jauh>had)u=unjur(n.L,p,0,Infinity);
+  if(u.jauh>had){
+    if(++n.luar>=3){tunjuk(18,0,"Tersasar, mengira laluan baru");kiraSemula(n,p,hala);}
+    return;
+  }
+  n.luar=0;n.di=u.di;
+  if(n.L.jumlah-n.di<25){tamatNav(true);return;}
+  const A=n.L.arahan;
+  while(n.ke<A.length-1&&A[n.ke].hingga<=n.di+3)n.ke++;
+  while(n.ke>0&&A[n.ke-1].hingga>n.di+40)n.ke--; // undur hanya jika jelas, bukan sebab GPS bergoyang
+  const a=A[n.ke];
+  tunjuk(a.ikon,Math.max(0,a.di-n.di),a.ayat);
+  $("ringkas").textContent="Baki "+teksJarak(n.L.jumlah-n.di);
+}
+async function kiraSemula(n,p,hala){
+  if(n.kira||Date.now()-n.kiraMasa<15000)return;
+  n.kira=true;n.kiraMasa=Date.now();catat("Tersasar, kira semula");
+  try{const L=await mintaLaluan(p,tujuan,hala);if(nav===n){n.L=laluan=L;n.di=n.ke=0;n.luar=0;catat("Laluan baru siap");}}
+  catch(e){catat("Kira semula gagal: "+sebab(e));}
+  finally{n.kira=false;}
+}
+function tamatNav(sampai){
+  const n=nav;if(!n)return;
+  clearInterval(n.jam);if(n.id!=null)navigator.geolocation.clearWatch(n.id);
+  if(sampai){tunjuk(17,0,"Dah sampai");$("besar").textContent="";}else tunjuk(20,0,"Dihentikan");
+  nav=null;kunciUI(false);if(kunciSkrin){kunciSkrin.release().catch(()=>{});kunciSkrin=null;}
+  catat(sampai?"Sampai":"Dihentikan");
+}
+let sorokMasa=0;
+document.addEventListener("visibilitychange",()=>{
+  if(!nav)return;
+  if(document.hidden){sorokMasa=Date.now();catat("Bluefy tak lagi di depan");}
+  else{catat(`Kembali selepas ${Math.round((Date.now()-sorokMasa)/1000)} saat`);jagaSkrin();}
+});
+$("carikan").onclick=cari;$("cari").onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();$("cari").blur();cari();}};
+$("contoh").onclick=()=>{$("hasil").textContent="";$("cari").value="Contoh: Pavilion";sediaLaluan([3.1579,101.7123],[3.1490,101.7133]);};
+$("jenis").onchange=()=>{if(tujuan&&!nav){laluan=null;$("mula").disabled=$("simulasi").disabled=true;$("ringkas").textContent="Kenderaan ditukar. Cari destinasi semula.";}};
+$("mula").onclick=()=>mulaNav(false);$("simulasi").onclick=()=>mulaNav(true);$("berhenti").onclick=()=>tamatNav(false);
+$("sambung").onclick=()=>sambung(false);$("semua").onclick=()=>sambung(true);$("auto").onclick=auto;
 $("salin").onclick=async()=>{try{await navigator.clipboard.writeText($("log").textContent);catat("Log disalin");}catch{catat("Tak boleh salin, guna screenshot");}};
 addEventListener("securitypolicyviolation",e=>catat("Sekatan laman: "+e.effectiveDirective+" "+e.blockedURI));
 if(navigator.bluetooth&&navigator.bluetooth.getAvailability)navigator.bluetooth.getAvailability().then(b=>catat("Bluetooth iPhone: "+(b?"hidup":"MATI atau tak dibenarkan")),e=>catat("Semak Bluetooth: "+sebab(e)));
-catat("Versi 0.3");
+catat("Versi 0.4");
 catat(navigator.bluetooth?"Bluetooth tersedia":"Bluetooth tiada. Buka dalam app Bluefy");
 </script>
 </body>
